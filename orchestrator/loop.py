@@ -97,13 +97,13 @@ def main():
         parent_improver = (child / "improver.py").read_text()
         rc, so, se = sandbox.run(["python", "/agent/improver.py"],
                                  mounts=[(child, "/agent", "rw"), (fb, "/work/feedback.json", "ro")],
-                                 llm=True, timeout=600)
+                                 llm="improver", timeout=600)
         sanitize(child)
         changed = (child / "improver.py").exists() and (child / "improver.py").read_text() != parent_improver
         if a.mode == "frozen":
             (child / "improver.py").write_text(seed_improver)
         if rc != 0 or not smoke(child):
-            print(f"[gen {gen}] improver failed or produced invalid code (rc={rc}); discarded", flush=True)
+            print(f"[gen {gen}] improver failed or produced invalid code (rc={rc}): {(se or so)[-300:]!r}; discarded", flush=True)
             shutil.rmtree(child, ignore_errors=True)
             continue
         add(par["id"], gen, child, changed, so[-300:])

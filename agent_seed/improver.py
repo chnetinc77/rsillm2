@@ -52,7 +52,7 @@ def main():
     fails = json.load(open("/work/feedback.json"))
     ftxt = "\n".join(f"- PROMPT: {f['prompt'][:300]}\n  CODE: {f['code'][:500]}\n  ERROR: {f['err'][:300]}" for f in fails)
     ctxt = "\n".join(f"--- {k} ---\n{v}" for k, v in files.items())
-    reply = llm(PROMPT.format(files=ctxt, failures=ftxt), max_tokens=4000, temperature=0.7)
+    reply = llm(PROMPT.format(files=ctxt, failures=ftxt), max_tokens=6000, temperature=0.7)
     edits = parse(reply)
     if not edits:
         print("no edits parsed"); sys.exit(1)
