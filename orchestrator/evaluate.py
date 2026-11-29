@@ -4,10 +4,10 @@ from concurrent.futures import ThreadPoolExecutor
 import sandbox
 
 def solve(agent_dir, task):
-    rc, out, _ = sandbox.run(["python", "/agent/agent.py"],
+    rc, out, err = sandbox.run(["python", "/agent/agent.py"],
                              stdin=json.dumps({"prompt": task["prompt"]}),
                              mounts=[(agent_dir, "/agent", "ro")], llm=True, timeout=180)
-    return out if rc == 0 else ""
+    return (out, "") if rc == 0 else ("", (err or "")[-300:])
 
 def check(code, task):
     rc, out, err = sandbox.run(["python", "/harness/run_tests.py"],
@@ -19,8 +19,8 @@ def check(code, task):
 
 def evaluate(agent_dir, tasks, workers=4):
     def one(t):
-        code = solve(agent_dir, t)
-        r = check(code, t) if code.strip() else {"passed": False, "err": "no output"}
+        code, serr = solve(agent_dir, t)
+        r = check(code, t) if code.strip() else {"passed": False, "err": "no output: " + serr}
         return {"id": t["id"], "passed": bool(r["passed"]), "err": r["err"][-500:],
                 "code": code[-2000:], "prompt": t["prompt"]}
     with ThreadPoolExecutor(workers) as ex:

@@ -16,12 +16,12 @@ lock = threading.Lock()
 state = {"calls": 0, "last": 0.0}
 
 def call_upstream(req):
-    msgs = ([{"role": "system", "content": req["system"]}] if req.get("system") else [])
+    msgs = [{"role": "system", "content": ((req.get("system") or "") + "\n\nRespond in plain text only. Never call tools or functions.").strip()}]
     msgs.append({"role": "user", "content": req["prompt"]})
     body = json.dumps({"model": MODEL, "messages": msgs,
                        "max_tokens": min(int(req.get("max_tokens", 1500)), 4000),
-                       "temperature": req.get("temperature", 0.2)}).encode()
-    for attempt in range(5):
+                       "temperature": req.get("temperature", 0.2), **({"reasoning_effort": os.environ["REASONING_EFFORT"]} if os.environ.get("REASONING_EFFORT") else {})}).encode()
+    for attempt in range(6):
         with lock:
             if state["calls"] >= MAX_CALLS:
                 return {"error": "budget exhausted"}
@@ -41,10 +41,16 @@ def call_upstream(req):
                 f.write(json.dumps({"t": time.time(), "usage": d.get("usage")}) + "\n")
             return {"text": text}
         except urllib.error.HTTPError as e:
+            msg = e.read().decode()[:400]
             if e.code in (429, 500, 502, 503):
                 time.sleep(2 ** attempt * 3)
                 continue
-            return {"error": f"upstream {e.code}"}
+            if e.code == 400 and "tool_use_failed" in msg:
+                d = json.loads(body)
+                d["temperature"] = min(1.0, d["temperature"] + 0.25)
+                body = json.dumps(d).encode()
+                continue
+            return {"error": f"upstream {e.code}: " + msg[:200]}
         except Exception as e:
             return {"error": f"upstream {type(e).__name__}"}
     return {"error": "upstream retries exhausted"}
